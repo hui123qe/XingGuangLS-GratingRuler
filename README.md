@@ -4,9 +4,11 @@
 
 ## 构建
 
-要求 Windows、.NET 10 SDK（最低 10.0.400）和用于运行程序的 .NET 8 Desktop Runtime。项目仍以 `net8.0-windows` 为目标框架。
+主程序和离线检查项目都以 `net8.0-windows` 为目标框架。构建需要 Windows、.NET SDK 8.0.100 或更高版本，以及下文列出的 ACS x64 运行库。运行程序需要 .NET 8 Desktop Runtime。
 
-根目录的 `global.json` 指定使用 .NET 10 SDK（最低 10.0.400，允许使用更新的 .NET 10 功能带和补丁），以满足当前 C# Dev Kit 的工具要求。首次还原需要从 NuGet 下载该 SDK 对应的 .NET 8 引用包，因此需要能够访问 `https://api.nuget.org/v3/index.json`。仅安装旧版 .NET 8 SDK 中的引用包不能替代此步骤。修改 SDK 配置后，若 VS Code 仍显示旧的还原错误，请执行 `Developer: Reload Window`，再重试还原。
+根目录的 `global.json` 使用 `latestMajor`，让 `dotnet` 从已安装的正式版 SDK 中选择满足最低版本要求的最高版本。只安装 .NET 8 SDK 时可直接构建，同时安装 SDK 8 和 10 时会选用 SDK 10。较新的 SDK 首次还原时可能需要从 NuGet 下载 .NET 8 引用包。
+
+若提示无法解析 SDK，请在解决方案目录运行 `dotnet --list-sdks` 查看已安装的 SDK，再运行 `dotnet --version` 确认实际选用的版本。仅安装 Desktop Runtime 的电脑还需要安装 SDK。更新 `global.json` 后重新打开解决方案。
 
 ```powershell
 dotnet build .\GratingRuler.sln -c Debug
@@ -15,6 +17,8 @@ dotnet build .\GratingRuler.sln -c Debug
 输出：`GratingRuler/bin/Debug/net8.0-windows/GratingRuler.exe`。
 
 ### VS Code 启动
+
+VS Code 的 C# Dev Kit 有独立的 SDK 要求。例如 11.12.10 版需要 .NET 10 SDK 10.0.400 或更高的 10.0 版本，或 .NET 11 SDK 11.0.100 及以上版本。若命令行构建成功但扩展仍提示 SDK 版本过低，请检查扩展要求并执行 `Developer: Reload Window`。
 
 F5 / Ctrl+F5 的预启动任务按“正常关闭旧实例 → 编译 → 启动”执行。关闭脚本 `.vscode/close-grating-ruler.ps1` 只匹配当前项目 `bin` 下的应用进程（含使用绝对 DLL 路径启动的 dotnet 进程），等待最多 30 秒，让应用完成停止和断开连接；无法关闭或超时时任务失败，请处理程序提示或结束旧调试后重试。Ctrl+Shift+B 仍只编译，不关闭进程。
 
