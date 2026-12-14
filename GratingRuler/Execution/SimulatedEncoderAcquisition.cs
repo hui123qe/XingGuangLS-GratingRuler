@@ -17,35 +17,37 @@ internal sealed class SimulatedEncoderAcquisition(MockMotionSource motion, MockA
         if (config.Mode == TriggerMode.Time)
         {
             report("定时采样");
-            await CollectAsync(config, () => HoldAsync(config, token), token);
+            await CollectAsync(config, _capture.FirstLeg, () => HoldAsync(config, token), token);
+            _capture.FinishPoint();
         }
         else
         {
-            await ScanAsync(config, "去程", token);
+            await ScanAsync(config, ScanLeg.Outbound, token);
+            int returnStart = _capture.Points.Count;
             var reverse = config with
             {
                 StartMm = config.EndMm,
                 EndMm = config.StartMm,
                 Direction = config.Direction == ScanDirection.Forward ? ScanDirection.Reverse : ScanDirection.Forward
             };
-            await ScanAsync(reverse, "回程", token);
+            await ScanAsync(reverse, ScanLeg.Return, token);
             report("返回起点");
             await motion.MoveToAsync(config.StartMm, _velocity, token);
+            _capture.FinishRoundTrip(returnStart);
         }
-        _capture.Finish();
     }
 
-    private async Task ScanAsync(AcquisitionConfig leg, string direction, CancellationToken token)
+    private async Task ScanAsync(AcquisitionConfig leg, ScanLeg direction, CancellationToken token)
     {
         int sign = (int)leg.Direction;
         double margin = Math.Min(leg.StepMm / 2, 0.1);
         double from = (leg.StartMm - sign * margin) / MockAcquisitionCard.DutScale;
         double to = (leg.EndMm + sign * margin) / MockAcquisitionCard.DutScale;
         await motion.MoveToAsync(from, _velocity, token);
-        report($"第 {_capture.Cycle} 次往返 · {direction} PEG 采集");
+        report($"第 {_capture.Cycle} 次往返 · {direction.Label()} PEG 采集");
         long lastNs = 0;
         double lastMm = from;
-        await CollectAsync(leg, () => motion.MoveToAsync(to, _velocity, token, SampleSegment), token);
+        await CollectAsync(leg, direction, () => motion.MoveToAsync(to, _velocity, token, SampleSegment), token);
 
         void SampleSegment(long elapsedNs, double positionMm)
         {
@@ -79,7 +81,7 @@ internal sealed class SimulatedEncoderAcquisition(MockMotionSource motion, MockA
         if (displayMs > 0) await Task.Delay(displayMs, token).ConfigureAwait(false);
     }
 
-    private async Task CollectAsync(AcquisitionConfig config, Func<Task> advance, CancellationToken token)
+    private async Task CollectAsync(AcquisitionConfig config, ScanLeg leg, Func<Task> advance, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         long before = _capture.FrameCount;
@@ -87,7 +89,7 @@ internal sealed class SimulatedEncoderAcquisition(MockMotionSource motion, MockA
         try
         {
             card.AdvanceTo(0, motion.PositionMm);
-            card.Configure(config);
+            card.Configure(config, x => DutOffsetMm(x, leg, _capture.Cycle));
             card.Arm();
             card.Start();
             await advance().ConfigureAwait(false);
@@ -104,6 +106,16 @@ internal sealed class SimulatedEncoderAcquisition(MockMotionSource motion, MockA
         long expected = config.ExpectedCount();
         if (actual != expected)
             throw new InvalidOperationException($"采集帧数不符，应为 {expected}，实际 {actual}。");
+    }
+
+    // 位置相关的周期误差在停顿取均值后仍然可见。各项幅值以 μm 表示，仅用于离线演示。
+    private static double DutOffsetMm(double xMm, ScanLeg leg, int cycle)
+    {
+        double ripple = 0.065 * Math.Sin(Math.Tau * xMm / 36.5)
+                      + 0.016 * Math.Sin(Math.Tau * xMm / 7.2);
+        double repeatability = 0.014 * Math.Sin(Math.Tau * xMm / 15.7 + cycle * 2.4);
+        double reversal = leg switch { ScanLeg.Outbound => 0.032, ScanLeg.Return => -0.032, _ => 0 };
+        return (ripple + repeatability + reversal) / 1000;
     }
 
     private void Drain()

@@ -6,7 +6,7 @@ using GratingRuler.ViewModels;
 
 namespace GratingRuler.Views.Controls;
 
-// 用一条几何路径绘制一个往返，保持采集顺序，回程不按 X 重新排序。
+// 每段行程独立成线，保持采集顺序，换向处不连线。
 public sealed class MeasurementChart : FrameworkElement
 {
     public static readonly DependencyProperty PlotProperty = DependencyProperty.Register(
@@ -22,10 +22,13 @@ public sealed class MeasurementChart : FrameworkElement
     private static readonly Typeface Font = new("Microsoft YaHei UI");
     private static readonly Pen GridLine = new(new SolidColorBrush(Color.FromRgb(225, 231, 237)), 1);
     private static readonly Pen Axis = new(Brushes.SlateGray, 1);
-    private static readonly Brush[] Colors =
+    private static readonly (Brush Outbound, Brush Return)[] Colors =
     [
-        Brushes.RoyalBlue, Brushes.DarkOrange, Brushes.Teal,
-        Brushes.MediumVioletRed, Brushes.BlueViolet, Brushes.SaddleBrown
+        (Brushes.RoyalBlue, Brushes.DarkOrange),
+        (Brushes.Teal, Brushes.Crimson),
+        (Brushes.BlueViolet, Brushes.SaddleBrown),
+        (Brushes.SteelBlue, Brushes.DarkMagenta),
+        (Brushes.ForestGreen, Brushes.Chocolate)
     ];
 
     protected override void OnRender(DrawingContext dc)
@@ -49,7 +52,7 @@ public sealed class MeasurementChart : FrameworkElement
         dc.PushClip(new RectangleGeometry(Rect.Inflate(area, 4, 4)));
         foreach (CurveSeries series in plot.Series)
         {
-            Brush color = SeriesColor(series);
+            var pen = SeriesPen(series);
             var path = new StreamGeometry();
             using (var context = path.Open())
             {
@@ -57,11 +60,13 @@ public sealed class MeasurementChart : FrameworkElement
                 for (int i = 1; i < series.Points.Count; i++)
                     context.LineTo(Project(series.Points[i]), true, false);
             }
-            var pen = new Pen(color, 1.6) { LineJoin = PenLineJoin.Round };
             dc.DrawGeometry(null, pen, path);
             if (plot.IsStatic && series.Points.Count <= 200)
-                foreach (var point in series.Points) dc.DrawEllipse(Brushes.White, pen, Project(point), 2.7, 2.7);
-            dc.DrawEllipse(color, null, Project(series.Points[^1]), 3.2, 3.2);
+            {
+                var marker = new Pen(pen.Brush, pen.Thickness);
+                foreach (var point in series.Points) dc.DrawEllipse(Brushes.White, marker, Project(point), 2.7, 2.7);
+            }
+            dc.DrawEllipse(pen.Brush, null, Project(series.Points[^1]), 3.2, 3.2);
         }
         dc.Pop();
 
@@ -130,18 +135,37 @@ public sealed class MeasurementChart : FrameworkElement
         return value.ToString(step < 0.001 ? "0.######" : "0.###");
     }
 
-    private static Brush SeriesColor(CurveSeries series) => Colors[(series.Cycle - 1) % Colors.Length];
+    private static Pen SeriesPen(CurveSeries series)
+    {
+        var pair = Colors[(series.Cycle - 1) % Colors.Length];
+        bool returning = series.Leg == ScanLeg.Return;
+        return new Pen(returning ? pair.Return : pair.Outbound, 1.6)
+        {
+            LineJoin = PenLineJoin.Round,
+            DashStyle = returning ? DashStyles.Dash : DashStyles.Solid
+        };
+    }
 
     private void DrawLegend(DrawingContext dc, IReadOnlyList<CurveSeries> series)
     {
         double x = ActualWidth;
-        for (int i = series.Count - 1; i >= 0; i--)
+        // 从最近一轮开始排版。空间不足时整轮省略，避免把两个方向的图例拆开。
+        int i = series.Count - 1;
+        while (i >= 0)
         {
-            if (x < 145) { Label(dc, "…", x, 9, 1); break; }
-            var entry = series[i];
-            x -= Label(dc, $"第 {entry.Cycle} 次", x, 9, 1) + 6;
-            dc.DrawLine(new Pen(SeriesColor(entry), 2.5), new(x - 18, 9), new(x, 9));
-            x -= 32;
+            var entry = series[i--];
+            bool paired = i >= 0 && series[i].Cycle == entry.Cycle;
+            if (x < (paired ? 240 : 180)) { Label(dc, "…", x, 9, 1); break; }
+            DrawLeg(entry);
+            if (paired) DrawLeg(series[i--]);
+            x -= Label(dc, $"第 {entry.Cycle} 次", x, 9, 1) + 18;
+        }
+
+        void DrawLeg(CurveSeries entry)
+        {
+            x -= Label(dc, entry.Leg.Label(), x, 9, 1) + 5;
+            dc.DrawLine(SeriesPen(entry), new(x - 22, 9), new(x, 9));
+            x -= 31;
         }
     }
 

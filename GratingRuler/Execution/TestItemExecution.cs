@@ -39,12 +39,13 @@ public sealed class TestItemExecution(TestItemSnapshot item, int index) : ITestI
                 string cycleText = $"循环 {cycle}/{item.Cycles}";
                 if (item.IsStatic)
                 {
-                    await ScanAsync(false, (int)cycle, cycleText);
-                    if (item.TaskId == "T01-S") await ScanAsync(true, (int)cycle, cycleText);
+                    bool roundTrip = item.TaskId == "T01-S";
+                    await ScanAsync(roundTrip ? ScanLeg.Outbound : ScanLeg.Single, (int)cycle, cycleText);
+                    if (roundTrip) await ScanAsync(ScanLeg.Return, (int)cycle, cycleText);
                 }
                 else if (encoder is not null)
                 {
-                    await AcquireAsync((int)cycle, $"{cycleText} · 往返完成");
+                    await AcquireAsync((int)cycle, ScanLeg.Outbound, $"{cycleText} · 往返完成");
                 }
                 else if (item.TaskId == "T04")
                 {
@@ -120,26 +121,26 @@ public sealed class TestItemExecution(TestItemSnapshot item, int index) : ITestI
         Task OtherAcquisitionAsync(string detail) =>
             ActionAsync(ItemPhase.Acquiring, new ReportAction("采集未接入", detail));
 
-        async Task AcquireAsync(int cycle, string detail)
+        async Task AcquireAsync(int cycle, ScanLeg firstLeg, string detail)
         {
-            var capture = new MeasurementCapture(encoder!, cycle, item.Reference);
+            var capture = new MeasurementCapture(encoder!, cycle, item.Reference, firstLeg);
             captures.Add(capture);
             await ActionAsync(ItemPhase.Acquiring, new AcquireAction(capture, item.Profile));
             if (!capture.Complete) throw new InvalidOperationException("采集动作未返回完整数据。");
             context.Progress.Report(new(index, "采集", $"{detail} · {capture.FrameCount} 帧", Capture: capture));
         }
 
-        async Task ScanAsync(bool reverse, int cycle, string cycleText)
+        async Task ScanAsync(ScanLeg leg, int cycle, string cycleText)
         {
             int point = 0;
-            foreach (double target in item.Points(reverse))
+            foreach (double target in item.Points(leg == ScanLeg.Return))
             {
                 token.ThrowIfCancellationRequested();
-                string detail = $"{cycleText} · {(reverse ? "反向" : "正向")} · 点 {++point}";
+                string detail = $"{cycleText} · {leg.Label()} · 点 {++point}";
                 await ActionAsync(ItemPhase.Moving, new ReportAction("逐点运动", detail));
                 await MoveAsync(target);
                 await ActionAsync(ItemPhase.Settling, new WaitStableAction(item.Settle, $"{detail} · 稳定"));
-                if (encoder is not null) await AcquireAsync(cycle, detail);
+                if (encoder is not null) await AcquireAsync(cycle, leg, detail);
                 else await OtherAcquisitionAsync($"{detail} · 未读取 DUT/基准，不生成点位测量记录");
                 Phase = ItemPhase.NextPoint;
             }

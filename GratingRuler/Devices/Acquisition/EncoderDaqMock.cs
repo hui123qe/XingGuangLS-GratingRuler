@@ -63,6 +63,7 @@ public sealed class MockAcquisitionCard : IAcquisitionCard
     private readonly int _capacity;
     private readonly double _noiseMm;
     private readonly Random _random;
+    private Func<double, double>? _dutOffsetMm;
     private DaqState _state;
     private string? _error;
     private AcquisitionConfig _config = null!;
@@ -93,7 +94,10 @@ public sealed class MockAcquisitionCard : IAcquisitionCard
         }
     }
 
-    public void Configure(AcquisitionConfig config)
+    public void Configure(AcquisitionConfig config) => Configure(config, null);
+
+    // 仅供离线工作台设置被测尺的读数误差，不改变 CH1 触发坐标。
+    internal void Configure(AcquisitionConfig config, Func<double, double>? dutOffsetMm)
     {
         ArgumentNullException.ThrowIfNull(config);
         lock (_gate)
@@ -102,6 +106,7 @@ public sealed class MockAcquisitionCard : IAcquisitionCard
                 throw new InvalidOperationException("请先停止采集并读空 FIFO，故障后需关闭并重新打开。");
             _expected = config.ExpectedCount();
             _config = config;
+            _dutOffsetMm = dutOffsetMm;
             _state = DaqState.Configured;
         }
     }
@@ -156,6 +161,7 @@ public sealed class MockAcquisitionCard : IAcquisitionCard
         {
             _fifo.Clear();
             _error = null;
+            _dutOffsetMm = null;
             _hasPosition = false;
             _timeNs = 0;
             _positionMm = 0;
@@ -220,7 +226,8 @@ public sealed class MockAcquisitionCard : IAcquisitionCard
             return;
         }
         double noise = _noiseMm == 0 ? 0 : (2 * _random.NextDouble() - 1) * _noiseMm;
-        _fifo.Enqueue(new MeasurementFrame(_sequence++, timestampNs, xMm * DutScale + noise,
+        double dutMm = xMm * DutScale + (_dutOffsetMm?.Invoke(xMm) ?? 0) + noise;
+        _fifo.Enqueue(new MeasurementFrame(_sequence++, timestampNs, dutMm,
             xMm * 1.000001, xMm, trigger, FrameStatus.Ok));
         if (_expected > 0 && _sequence == _expected) _state = DaqState.Completed;
     }

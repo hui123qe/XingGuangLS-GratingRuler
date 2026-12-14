@@ -144,9 +144,9 @@ public sealed partial class TestPlanEditor : ObservableObject
         _ when !References.Contains(Reference) => MeasurementReference.SelectionRequired,
         "T01-S" or "T03" or "T01-D" when !TestItem.SupportsEncoderSimulation(DutType, Reference, SelectedTask.Id)
             => "仅执行计划中的运动和等待，当前被测类型或基准尚未接入采集。",
-        "T01-S" => "准备姿态 → 正反向逐点移动 → 稳定 → 定时采样取均值，每个往返绘制一条曲线。",
+        "T01-S" => "准备姿态 → 逐点移动 → 稳定 → 定时采样取均值，去程和回程各绘制一条曲线，逐点更新。",
         "T03" => "准备姿态 → 单向逐点移动 → 稳定 → 定时采样取均值，逐点绘制曲线。",
-        "T01-D" => "准备姿态 → 首点外侧 → 正反向分别按被测尺位置触发，每个往返完成后更新曲线。",
+        "T01-D" => "准备姿态 → 首点外侧 → 按被测尺位置触发，每次往返完成后同时更新去程和回程两条曲线。",
         "T04" => "MoveTo（准备姿态） → WaitStable → MoveTo（固定位置） → WaitStable → 等待配置时长（未采集）",
         "T06" => "动作方案待定，暂不允许执行。",
         _ => "MoveTo（准备姿态） → WaitStable → MoveTo（起点） → MoveTo（终点） → MoveTo（起点）；采集未接入"

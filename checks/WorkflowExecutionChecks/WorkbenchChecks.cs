@@ -115,8 +115,10 @@ internal static partial class Program
             vm.StartCommand.Execute(null);
             var staticCounts = new List<int>();
             var dynamicCounts = new List<int>();
-            Track(0, staticCounts);
-            Track(1, dynamicCounts);
+            var staticSeriesCounts = new List<int>();
+            var dynamicSeriesCounts = new List<int>();
+            Track(0, staticCounts, staticSeriesCounts);
+            Track(1, dynamicCounts, dynamicSeriesCounts);
             var beforeSecondPoint = new List<double>();
             var beforeFirstRoundTrip = new List<double>();
             vm.PropertyChanged += (_, args) =>
@@ -147,10 +149,12 @@ internal static partial class Program
             Check(beforeFirstRoundTrip.Count(x => x is > 0 and < 10) > 3 && beforeFirstRoundTrip.Max() > 9,
                 "动态首条曲线发布前平台读数已连续跟随去回程");
             Check(staticCounts.SequenceEqual(Enumerable.Range(1, 12))
-                && vm.Steps[0].Plot.Series.All(s => s.Points.Count == 6) && vm.Steps[0].Plot.FrameCount == 60,
-                "静态两次往返分别成线，每点均值只发布一次");
-            Check(dynamicCounts.SequenceEqual([202, 404]) && chart.Plot?.Series.Count == 2 && vm.XPosition == "0",
-                "动态每完成整次往返才更新，末次回调保留");
+                && staticSeriesCounts.SequenceEqual([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4])
+                && vm.Steps[0].Plot.FrameCount == 60, "每个静态点的均值只发布一次");
+            Check(dynamicCounts.SequenceEqual([202, 404]) && dynamicSeriesCounts.SequenceEqual([2, 4])
+                && vm.XPosition == "0", "动态整轮更新去回程两条线，末次回调保留");
+            CheckRoundTrips(vm.Steps[0].Plot, 3);
+            CheckRoundTrips(chart.Plot!, 101);
             Check(vm.SelectedResult == vm.Steps[1] && !vm.Feedback.Contains("未采集"), "自动跟随步骤和完成状态");
             Check(vm.ReferenceSummary == "测量基准：激光干涉仪" && vm.YPosition == "0"
                 && !new[] { vm.DutSummary, vm.ReferenceSummary, vm.AcquisitionSummary, vm.ControllerSummary,
@@ -216,13 +220,30 @@ internal static partial class Program
             Check(vm.YPosition == "3" && FindControl<TextBlock>(view, t => t.Text == "Y 轴位置 / mm")?.ActualWidth > 0,
                 "高速测试台切回 X 轴后仍显示 Y 轴末次位置");
 
-            void Track(int index, List<int> counts)
+            void Track(int index, List<int> counts, List<int> seriesCounts)
             {
                 var row = vm.Steps[index];
                 row.PropertyChanged += (_, args) =>
                 {
-                    if (args.PropertyName == nameof(row.Plot)) counts.Add(row.Plot.PointCount);
+                    if (args.PropertyName != nameof(row.Plot)) return;
+                    counts.Add(row.Plot.PointCount);
+                    seriesCounts.Add(row.Plot.Series.Count);
                 };
+            }
+
+            static void CheckRoundTrips(MeasurementPlot plot, int pointsPerLeg)
+            {
+                Check(plot.Series.Select(s => (s.Cycle, s.Leg)).SequenceEqual([
+                    (1, ScanLeg.Outbound), (1, ScanLeg.Return), (2, ScanLeg.Outbound), (2, ScanLeg.Return)]),
+                    "两轮往返共四条曲线，按轮次和行程分组");
+                foreach (var series in plot.Series)
+                {
+                    var points = series.Points;
+                    Check(points.Count == pointsPerLeg && (series.Leg == ScanLeg.Outbound
+                        ? points[0].ReferencePositionMm < points[^1].ReferencePositionMm
+                        : points[0].ReferencePositionMm > points[^1].ReferencePositionMm),
+                        "去回程均按采集顺序独立绘制");
+                }
             }
 
             void Render(string name)

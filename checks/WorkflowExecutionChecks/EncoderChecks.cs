@@ -91,13 +91,28 @@ internal static partial class Program
             "每个往返仅推送一次，分批读取超过 FIFO 容量的总帧数");
         Check(cycles[0].Points[0].ReferencePositionMm == 0 && cycles[0].Points[^1].ReferencePositionMm == 0
             && cycles[0].Points[10000].ReferencePositionMm == cycles[0].Points[10001].ReferencePositionMm
-            && cycles[0].Points[10000].ReferencePositionMm > 9.99, "去回程合并，保留转向两侧的首末触发点");
-        Check(cycles[1].Points.All(p => Math.Abs(p.DeviationUm - p.ReferencePositionMm * 0.005) <= 0.01001),
-            "偏差为被测尺减干涉仪并转换到 μm");
-        Check(cycles.All(c => c.PlotPoints.Count <= 4096 && c.PlotPoints[0] == c.Points[0]
-            && c.PlotPoints[^1] == c.Points[^1] && c.PlotPoints.Contains(c.Points[10000])
-            && c.PlotPoints.Contains(c.Points[10001]) && c.PlotPoints.Max(p => p.DeviationUm) == c.Points.Max(p => p.DeviationUm)
-            && c.PlotPoints.Min(p => p.DeviationUm) == c.Points.Min(p => p.DeviationUm)), "绘图抽稀保留端点、换向点及偏差极值");
+            && cycles[0].Points[10000].ReferencePositionMm > 9.99, "原始数据保留转向两侧的首末触发点");
+        foreach (var cycle in cycles)
+        {
+            Check(cycle.PlotTraces.Select(t => t.Leg).SequenceEqual([ScanLeg.Outbound, ScanLeg.Return]),
+                "一次动态刷新包含去程和回程两条线");
+            for (int i = 0; i < 2; i++)
+            {
+                var raw = cycle.Points.Skip(i * 10001).Take(10001).ToArray();
+                var line = cycle.PlotTraces[i].Points;
+                Check(line.Count <= 2048 && line[0] == raw[0] && line[^1] == raw[^1]
+                    && line.Max(p => p.DeviationUm) == raw.Max(p => p.DeviationUm)
+                    && line.Min(p => p.DeviationUm) == raw.Min(p => p.DeviationUm),
+                    "每条线独立抽稀并保留端点、换向点和极值");
+            }
+            var errors = cycle.Points.Select(p => p.DeviationUm - p.ReferencePositionMm * 0.005).ToArray();
+            Check(errors.All(error => Math.Abs(error) <= 0.13701)
+                && errors.Take(10001).Max() - errors.Take(10001).Min() > 0.04,
+                "干涉仪基准下，被测尺的附加波动可见且在设定范围内");
+            Check(Enumerable.Range(0, 10001).All(i => errors[i] - errors[^(i + 1)] is > 0.043 and < 0.085),
+                "同一位置的去回程存在方向差，不改变触发网格");
+        }
+        Check(cycles[0].Points[0].DutMm != cycles[1].Points[0].DutMm, "重复往返的读数有轻微差异");
         updates.Clear();
         result = await runner.RunAsync(Plan([step]), settings, ExecutionMode.Simulation, new InlineProgress(u =>
         {
@@ -105,7 +120,8 @@ internal static partial class Program
             if (u.Phase.Contains("回程 PEG")) runner.RequestCancel();
         }));
         Check(result.Result == PlanResult.Cancelled && updates.All(u => u.Capture == null)
-            && result.Items[0].Captures.Single() is { Complete: false, FrameCount: 10001 }, "回程取消不发布半条曲线，保留已读帧");
+            && result.Items[0].Captures.Single() is { Complete: false, FrameCount: 10001, PlotTraces.Count: 0 },
+            "回程取消不发布未完成往返的曲线，保留已读帧");
         var single = Step("T03");
         single.Fields["samples"] = "5000";
         single.Fields["spacing"] = "10";
@@ -113,13 +129,15 @@ internal static partial class Program
         result = await runner.RunAsync(Plan([single, single with { Reference = "基准尺" }]), settings,
             ExecutionMode.Simulation, new InlineProgress(updates.Add));
         Check(result.Result == PlanResult.Completed && result.Items[0].Captures.Count == 2
-            && result.Items[0].Captures.All(c => c.FrameCount == 5000 && c.Points.Count == 1),
+            && result.Items[0].Captures.All(c => c.FrameCount == 5000 && c.Points.Count == 1
+                && c.PlotTraces.Single().Leg == ScanLeg.Single),
             "停止后可重新启动，单向静态每个停顿只发布一个均值");
         var laserMean = result.Items[0].Captures[^1].Points.Single();
         var rulerMean = result.Items[1].Captures[^1].Points.Single();
         Check(laserMean.ReferencePositionMm == 10 && rulerMean.ReferencePositionMm == 10 * 1.000001
-            && Math.Abs(laserMean.DeviationUm - 0.05) < 0.001 && Math.Abs(rulerMean.DeviationUm - 0.04) < 0.001,
-            "同一计划的静态点按各自基准求均值并计算偏差");
+            && Math.Abs(laserMean.DeviationUm - 0.05) > 0.04
+            && Math.Abs(laserMean.DeviationUm - rulerMean.DeviationUm - 0.01) < 0.001,
+            "停顿取均值后仍保留位置波动，切换基准只改变基准读数");
         var descending = Step("T01-D") with { Reference = "基准尺" };
         descending.Fields["start"] = "10";
         descending.Fields["end"] = "0";
@@ -134,8 +152,12 @@ internal static partial class Program
         var points = result.Items[0].Captures.Single().Points;
         Equal(points.Select(p => Math.Round(p.ReferencePositionMm / 1.000001 * MockAcquisitionCard.DutScale, 6)),
             [10, 7, 4, 1, 0, 3, 6, 9], "非整除的去回程各自以首个触发点为锚点");
-        Check(points.All(p => Math.Abs(p.DeviationUm - p.ReferencePositionMm / 1.000001 * 0.004) <= 0.01001),
-            "动态往返采用基准尺位移，偏差为被测尺减基准尺");
+        var traces = result.Items[0].Captures.Single().PlotTraces;
+        Check(traces[0].Leg == ScanLeg.Outbound && traces[0].Points.SequenceEqual(points.Take(4))
+            && traces[1].Leg == ScanLeg.Return && traces[1].Points.SequenceEqual(points.Skip(4)),
+            "下降去程与上升回程分别成线，非整除时不补点或连接两端");
+        Check(points.All(p => Math.Abs(p.DeviationUm - p.ReferencePositionMm / 1.000001 * 0.004) <= 0.13701),
+            "基准尺模式保留比例差及受限的读数波动");
         Check(TestPlanSnapshot.Create(Plan([step]) with { DutType = "模拟量传感器" }, settings).Items[0].EncoderConfig == null,
             "其他被测类型不使用光栅尺数据");
         Reject(() => TestPlanSnapshot.Create(Plan([step with { Reference = "轴反馈" }]), settings),

@@ -6,10 +6,11 @@ using GratingRuler.Models;
 namespace GratingRuler.ViewModels;
 
 // 仅在 UI 线程中追加已完成的点或往返。每个步骤保留自己的曲线，切换行时可以回看。
-public sealed class CurveSeries(int cycle)
+public sealed class CurveSeries(int cycle, ScanLeg leg)
 {
     private readonly List<MeasurementPoint> _points = [];
     public int Cycle => cycle;
+    public ScanLeg Leg => leg;
     public IReadOnlyList<MeasurementPoint> Points => _points;
     internal void Append(IReadOnlyList<MeasurementPoint> points) => _points.AddRange(points);
 }
@@ -64,9 +65,13 @@ public sealed class StepExecutionStatus : ObservableObject
     internal void Append(MeasurementCapture capture)
     {
         if (!capture.Complete) return;
-        if (_series.Count == 0 || _series[^1].Cycle != capture.Cycle)
-            _series.Add(new(capture.Cycle));
-        _series[^1].Append(capture.PlotPoints);
+        // 静态逐点追加；动态的两条行程都就位后才通知图表刷新。
+        foreach (var trace in capture.PlotTraces)
+        {
+            if (_series.Count == 0 || _series[^1].Cycle != capture.Cycle || _series[^1].Leg != trace.Leg)
+                _series.Add(new(capture.Cycle, trace.Leg));
+            _series[^1].Append(trace.Points);
+        }
         _received++;
         Plot = Plot with
         {
