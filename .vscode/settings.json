@@ -1,0 +1,4 @@
+{
+    "dotnet.defaultSolution": "GratingRuler.sln",
+    "dotnet.projects.enableFileBasedPrograms": false
+}

@@ -5,7 +5,7 @@
             "name": "光栅尺测试台",
             "type": "coreclr",
             "request": "launch",
-            "preLaunchTask": "build-grating-ruler",
+            "preLaunchTask": "restart-grating-ruler",
             "program": "${workspaceFolder}/GratingRuler/bin/Debug/net8.0-windows/GratingRuler.dll",
             "cwd": "${workspaceFolder}/GratingRuler",
             "console": "internalConsole",

@@ -2,6 +2,31 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "close-grating-ruler",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/.vscode/close-grating-ruler.ps1",
+                "-ProjectDirectory",
+                "${workspaceFolder}/GratingRuler"
+            ],
+            "problemMatcher": []
+        },
+        {
+            "label": "restart-grating-ruler",
+            "dependsOrder": "sequence",
+            "dependsOn": [
+                "close-grating-ruler",
+                "build-grating-ruler"
+            ],
+            "problemMatcher": []
+        },
+        {
             "label": "build-grating-ruler",
             "type": "process",
             "command": "dotnet",
