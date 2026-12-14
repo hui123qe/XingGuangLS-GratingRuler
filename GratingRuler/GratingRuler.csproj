@@ -9,5 +9,23 @@
         <RootNamespace>GratingRuler</RootNamespace>
         <Product>光栅尺测试台</Product>
         <Version>0.1.0</Version>
+        <PlatformTarget>x64</PlatformTarget>
+        <AcsSdkDirectory Condition="'$(AcsSdkDirectory)' == ''">$(MSBuildProgramFiles32)\ACS Motion Control\SPiiPlus Runtime Kit\Redist\x64</AcsSdkDirectory>
     </PropertyGroup>
+    <ItemGroup>
+        <None Update="device-settings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <Reference Include="ACS.SPiiPlusNET8">
+            <HintPath>$(AcsSdkDirectory)\ACS.SPiiPlusNET8.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <None Include="$(AcsSdkDirectory)\ACSCL_x64.dll" Link="ACSCL_x64.dll"
+              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Target Name="ValidateAcsSdk" BeforeTargets="ResolveAssemblyReferences">
+        <Error Condition="'$(PlatformTarget)' != 'x64'" Text="ACS SDK 接入要求 PlatformTarget=x64。" />
+        <Error Condition="!Exists('$(AcsSdkDirectory)\ACS.SPiiPlusNET8.dll')"
+               Text="未找到 ACS.SPiiPlusNET8.dll，请安装 ACS Runtime Kit 或通过 -p:AcsSdkDirectory=目录 指定 x64 SDK。" />
+        <Error Condition="!Exists('$(AcsSdkDirectory)\ACSCL_x64.dll')"
+               Text="未找到 ACSCL_x64.dll，请检查 AcsSdkDirectory 指向的 x64 SDK 目录。" />
+    </Target>
 </Project>

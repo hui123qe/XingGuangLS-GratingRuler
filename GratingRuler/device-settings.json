@@ -1,0 +1,7 @@
+{
+    "IsSimulation": true,
+    "Address": "",
+    "Port": 0,
+    "MonitorIntervalMs": 200,
+    "SafetyInputs": []
+}
