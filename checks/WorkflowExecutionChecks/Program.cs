@@ -7,7 +7,7 @@ using ACS.SPiiPlusNET;
 using GratingRuler.Models;
 using GratingRuler.ViewModels;
 
-// 仅离线验证：仿真 Action 或内存假设备，不创建窗口、不连接硬件。真实模式分支只注入 FakeActions。
+// 仅离线验证：仿真 Action 或内存假设备，不显示窗口、不连接硬件。真实模式分支只注入 FakeActions。
 internal static partial class Program
 {
     private static int _checks;

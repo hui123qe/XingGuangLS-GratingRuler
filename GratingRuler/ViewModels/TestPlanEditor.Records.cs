@@ -66,6 +66,7 @@ public sealed partial class TestPlanEditor
         try
         {
             var (records, unreadable) = await _store.ListAsync();
+            if (!IsBrowsingPlans) return;
             _records = records;
             RecordMessage = unreadable == 0 ? "" : $"有 {unreadable} 个文件无法读取，已跳过。";
         }
@@ -89,6 +90,8 @@ public sealed partial class TestPlanEditor
         try
         {
             var plan = await _store.LoadAsync(record);
+            // 读取期间允许关闭弹窗，迟到的结果不能覆盖正在编辑的计划。
+            if (!IsBrowsingPlans) return;
             if (!DutTypes.Contains(plan.DutType))
             {
                 RecordMessage = "记录中的被测类型无效，当前计划已保留。";

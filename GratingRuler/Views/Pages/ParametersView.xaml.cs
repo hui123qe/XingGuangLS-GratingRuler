@@ -9,6 +9,12 @@ public partial class ParametersView : UserControl
 {
     public ParametersView() => InitializeComponent();
 
+    private void Load_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not TestPlanEditor { CanManageRecords: true } editor) return;
+        new TestPlanRecordsWindow(editor) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
     private void Add_Click(object sender, RoutedEventArgs e) => OpenEditor(false);
     private void Edit_Click(object sender, RoutedEventArgs e) => OpenEditor(true);
     private void Node_DoubleClick(object sender, MouseButtonEventArgs e)

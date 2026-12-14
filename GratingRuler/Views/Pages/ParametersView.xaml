@@ -1,166 +1,150 @@
 <UserControl x:Class="GratingRuler.Views.Pages.ParametersView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:pages="clr-namespace:GratingRuler.Views.Pages">
-    <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BooleanVisibility" />
-    </UserControl.Resources>
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid Margin="18,14">
-        <pages:TestPlanRecordsView Visibility="{Binding IsBrowsingPlans, Converter={StaticResource BooleanVisibility}}" />
-        <Grid>
-            <Grid.Style>
-                <Style TargetType="Grid">
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsBrowsingPlans}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Grid.Style>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <TextBlock Style="{StaticResource PageTitleStyle}" Text="测试计划" />
-            <Border Grid.Row="1" Margin="0,0,0,12" Style="{StaticResource PanelStyle}">
-                <StackPanel>
-                    <WrapPanel Margin="0,0,0,8">
-                        <Button Margin="0,0,8,0" Content="保存" Command="{Binding SaveCommand}" ToolTip="将当前计划另存为一条配置记录" />
-                        <Button Margin="0,0,8,0" Content="加载" Command="{Binding RestoreCommand}" ToolTip="从已保存的配置记录中选择测试计划" />
-                        <Button Margin="0,0,8,0" Content="重置" Command="{Binding UnlockCommand}" ToolTip="解除锁定，保留所有内容并允许修改" />
-                        <Button Margin="0,0,12,0" Content="确定" Command="{Binding LockCommand}" ToolTip="校验整个测试计划并锁定编辑" />
-                        <TextBlock Text="{Binding LockText}" Style="{StaticResource SecondaryTextStyle}" />
-                    </WrapPanel>
-                    <Grid IsEnabled="{Binding CanEdit}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90" /><ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="90" /><ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                        <Label Content="计划名称" Target="{Binding ElementName=PlanNameInput}" />
-                        <TextBox x:Name="PlanNameInput" Grid.Column="1" Margin="0,4,20,4" Text="{Binding PlanName, UpdateSourceTrigger=PropertyChanged}" />
-                        <Label Grid.Column="2" Content="被测类型" Target="{Binding ElementName=PlanDutInput}" />
-                        <ComboBox x:Name="PlanDutInput" Grid.Column="3" Margin="0,4,0,4" ItemsSource="{Binding DutTypes}"
-                            SelectedItem="{Binding DutType}" IsEnabled="{Binding CanEditPlanType}" ToolTip="已有测试项时不能更换被测类型" />
-                        <Label Grid.Row="1" Content="设备编号" Target="{Binding ElementName=PlanDeviceInput}" />
-                        <TextBox x:Name="PlanDeviceInput" Grid.Row="1" Grid.Column="1" Margin="0,4,20,4" Text="{Binding DeviceId, UpdateSourceTrigger=PropertyChanged}" />
-                        <Label Grid.Row="1" Grid.Column="2" Content="批次" Target="{Binding ElementName=PlanBatchInput}" />
-                        <TextBox x:Name="PlanBatchInput" Grid.Row="1" Grid.Column="3" Margin="0,4,0,4" Text="{Binding Batch, UpdateSourceTrigger=PropertyChanged}" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-            <StackPanel Grid.Row="2" Margin="0,0,0,12">
-                <TextBlock Text="编辑流程" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
-                <WrapPanel>
-                    <Button Margin="0,0,8,8" Content="添加测试项" Click="Add_Click" IsEnabled="{Binding CanEdit}" />
-                    <Button Margin="0,0,8,8" Content="编辑测试项" Click="Edit_Click">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                <Setter Property="IsEnabled" Value="{Binding CanEdit}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedStep}" Value="{x:Null}">
-                                        <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <Button Margin="0,0,8,8" Content="删除测试项" Command="{Binding DeleteStepCommand}" />
-                    <Button Margin="0,0,8,8" Content="启用 / 禁用" Command="{Binding ToggleStepCommand}" />
-                    <Button Margin="0,0,8,8" Content="前移" Command="{Binding MoveUpCommand}" />
-                    <Button Margin="0,0,8,8" Content="后移" Command="{Binding MoveDownCommand}" />
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource PageTitleStyle}" Text="测试计划" />
+        <Border Grid.Row="1" Margin="0,0,0,12" Style="{StaticResource PanelStyle}">
+            <StackPanel>
+                <WrapPanel Margin="0,0,0,8">
+                    <Button Margin="0,0,8,0" Content="保存" Command="{Binding SaveCommand}" ToolTip="将当前计划另存为一条配置记录" />
+                    <Button Margin="0,0,8,0" Content="加载" Click="Load_Click" IsEnabled="{Binding CanManageRecords}" ToolTip="从已保存的配置记录中选择测试计划" />
+                    <Button Margin="0,0,8,0" Content="重置" Command="{Binding UnlockCommand}" ToolTip="解除锁定，保留所有内容并允许修改" />
+                    <Button Margin="0,0,12,0" Content="确定" Command="{Binding LockCommand}" ToolTip="校验整个测试计划并锁定编辑" />
+                    <TextBlock Text="{Binding LockText}" Style="{StaticResource SecondaryTextStyle}" />
                 </WrapPanel>
-                <WrapPanel>
-                    <Button Margin="0,0,8,8" Content="预览下一步" Command="{Binding NextPreviewCommand}" />
-                    <Button Margin="0,0,8,8" Content="重新预览" Command="{Binding ResetPreviewCommand}" />
-                    <TextBlock Margin="0,0,0,8" Text="双击圆圈编辑配置；新步骤插入在所选节点后。" Style="{StaticResource SecondaryTextStyle}" />
-                </WrapPanel>
-            </StackPanel>
-            <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-                <Grid>
-                    <ListBox x:Name="FlowNodes" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}"
-                        BorderThickness="0" Background="Transparent" Padding="24,60" AlternationCount="2147483647"
-                        ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                        HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
-                        AutomationProperties.Name="测试流程节点">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="VerticalAlignment" Value="Center" />
-                                <EventSetter Event="MouseDoubleClick" Handler="Node_DoubleClick" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <Grid Background="Transparent">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="180" />
-                                                </Grid.ColumnDefinitions>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="112" />
-                                                    <RowDefinition Height="Auto" />
-                                                </Grid.RowDefinitions>
-                                                <Path x:Name="Arrow" Width="48" Height="16" Margin="0,0,0,0"
-                                                    VerticalAlignment="Center" Fill="#9CA8AD" Stretch="Fill"
-                                                    Data="M 0,5 L 34,5 L 34,0 L 48,8 L 34,16 L 34,11 L 0,11 Z" />
-                                                <Grid Grid.Column="1" Width="112" Height="112">
-                                                    <Ellipse x:Name="Circle" Fill="#E5EEEE" Stroke="#82979B" StrokeThickness="1.5" />
-                                                    <TextBlock Margin="12" Text="{Binding Name}" TextWrapping="Wrap"
-                                                        TextAlignment="Center" MaxHeight="80" TextTrimming="CharacterEllipsis" />
-                                                </Grid>
-                                                <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,12,6,0">
-                                                    <TextBlock Text="{Binding TaskName}" TextWrapping="Wrap" TextAlignment="Center" />
-                                                    <TextBlock Text="{Binding EnabledText}" TextAlignment="Center" />
-                                                    <TextBlock Margin="0,6,0,0" Text="{Binding Pose, StringFormat='Rx/Ry/Rz: {0} °'}"
-                                                        FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
-                                                    <TextBlock Margin="0,4,0,0" Text="{Binding Range, StringFormat='行程: {0} mm'}"
-                                                        FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
-                                                </StackPanel>
-                                            </Grid>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="ItemsControl.AlternationIndex" Value="0">
-                                                    <Setter TargetName="Arrow" Property="Visibility" Value="Collapsed" />
-                                                </Trigger>
-                                                <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="Circle" Property="Fill" Value="#9CD4D6" />
-                                                    <Setter TargetName="Circle" Property="Stroke" Value="#176E78" />
-                                                    <Setter TargetName="Circle" Property="StrokeThickness" Value="3" />
-                                                </Trigger>
-                                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                                    <Setter TargetName="Circle" Property="Stroke" Value="#176E78" />
-                                                    <Setter TargetName="Circle" Property="StrokeThickness" Value="3" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                    </ListBox>
-                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource SecondaryBrush}"
-                        Text="点击“添加测试项”，配置完成后在此生成流程节点。" IsHitTestVisible="False">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Steps.Count}" Value="0">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                <Grid IsEnabled="{Binding CanEdit}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="90" /><ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="90" /><ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Label Content="计划名称" Target="{Binding ElementName=PlanNameInput}" />
+                    <TextBox x:Name="PlanNameInput" Grid.Column="1" Margin="0,4,20,4" Text="{Binding PlanName, UpdateSourceTrigger=PropertyChanged}" />
+                    <Label Grid.Column="2" Content="被测类型" Target="{Binding ElementName=PlanDutInput}" />
+                    <ComboBox x:Name="PlanDutInput" Grid.Column="3" Margin="0,4,0,4" ItemsSource="{Binding DutTypes}"
+                        SelectedItem="{Binding DutType}" IsEnabled="{Binding CanEditPlanType}" ToolTip="已有测试项时不能更换被测类型" />
+                    <Label Grid.Row="1" Content="设备编号" Target="{Binding ElementName=PlanDeviceInput}" />
+                    <TextBox x:Name="PlanDeviceInput" Grid.Row="1" Grid.Column="1" Margin="0,4,20,4" Text="{Binding DeviceId, UpdateSourceTrigger=PropertyChanged}" />
+                    <Label Grid.Row="1" Grid.Column="2" Content="批次" Target="{Binding ElementName=PlanBatchInput}" />
+                    <TextBox x:Name="PlanBatchInput" Grid.Row="1" Grid.Column="3" Margin="0,4,0,4" Text="{Binding Batch, UpdateSourceTrigger=PropertyChanged}" />
                 </Grid>
-            </Border>
-            <StackPanel Grid.Row="4" Margin="0,12,0,0">
-                <TextBlock Text="{Binding PreviewText}" TextWrapping="Wrap" />
-                <TextBlock Margin="0,6,0,0" Text="{Binding Feedback}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
-        </Grid>
+        </Border>
+        <StackPanel Grid.Row="2" Margin="0,0,0,12">
+            <TextBlock Text="编辑流程" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
+            <WrapPanel>
+                <Button Margin="0,0,8,8" Content="添加测试项" Click="Add_Click" IsEnabled="{Binding CanEdit}" />
+                <Button Margin="0,0,8,8" Content="编辑测试项" Click="Edit_Click">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Setter Property="IsEnabled" Value="{Binding CanEdit}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedStep}" Value="{x:Null}">
+                                    <Setter Property="IsEnabled" Value="False" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Margin="0,0,8,8" Content="删除测试项" Command="{Binding DeleteStepCommand}" />
+                <Button Margin="0,0,8,8" Content="启用 / 禁用" Command="{Binding ToggleStepCommand}" />
+                <Button Margin="0,0,8,8" Content="前移" Command="{Binding MoveUpCommand}" />
+                <Button Margin="0,0,8,8" Content="后移" Command="{Binding MoveDownCommand}" />
+            </WrapPanel>
+            <WrapPanel>
+                <Button Margin="0,0,8,8" Content="预览下一步" Command="{Binding NextPreviewCommand}" />
+                <Button Margin="0,0,8,8" Content="重新预览" Command="{Binding ResetPreviewCommand}" />
+                <TextBlock Margin="0,0,0,8" Text="双击圆圈编辑配置；新步骤插入在所选节点后。" Style="{StaticResource SecondaryTextStyle}" />
+            </WrapPanel>
+        </StackPanel>
+        <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+            <Grid>
+                <ListBox x:Name="FlowNodes" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}"
+                    BorderThickness="0" Background="Transparent" Padding="24,60" AlternationCount="2147483647"
+                    ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
+                    AutomationProperties.Name="测试流程节点">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                            <EventSetter Event="MouseDoubleClick" Handler="Node_DoubleClick" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Grid Background="Transparent">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="180" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="112" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <Path x:Name="Arrow" Width="48" Height="16" Margin="0,0,0,0"
+                                                VerticalAlignment="Center" Fill="#9CA8AD" Stretch="Fill"
+                                                Data="M 0,5 L 34,5 L 34,0 L 48,8 L 34,16 L 34,11 L 0,11 Z" />
+                                            <Grid Grid.Column="1" Width="112" Height="112">
+                                                <Ellipse x:Name="Circle" Fill="#E5EEEE" Stroke="#82979B" StrokeThickness="1.5" />
+                                                <TextBlock Margin="12" Text="{Binding Name}" TextWrapping="Wrap"
+                                                    TextAlignment="Center" MaxHeight="80" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,12,6,0">
+                                                <TextBlock Text="{Binding TaskName}" TextWrapping="Wrap" TextAlignment="Center" />
+                                                <TextBlock Text="{Binding EnabledText}" TextAlignment="Center" />
+                                                <TextBlock Margin="0,6,0,0" Text="{Binding Pose, StringFormat='Rx/Ry/Rz: {0} °'}"
+                                                    FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
+                                                <TextBlock Margin="0,4,0,0" Text="{Binding Range, StringFormat='行程: {0} mm'}"
+                                                    FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="ItemsControl.AlternationIndex" Value="0">
+                                                <Setter TargetName="Arrow" Property="Visibility" Value="Collapsed" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Circle" Property="Fill" Value="#9CD4D6" />
+                                                <Setter TargetName="Circle" Property="Stroke" Value="#176E78" />
+                                                <Setter TargetName="Circle" Property="StrokeThickness" Value="3" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                <Setter TargetName="Circle" Property="Stroke" Value="#176E78" />
+                                                <Setter TargetName="Circle" Property="StrokeThickness" Value="3" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource SecondaryBrush}"
+                    Text="点击“添加测试项”，配置完成后在此生成流程节点。" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Steps.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+        <StackPanel Grid.Row="4" Margin="0,12,0,0">
+            <TextBlock Text="{Binding PreviewText}" TextWrapping="Wrap" />
+            <TextBlock Margin="0,6,0,0" Text="{Binding Feedback}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
     </Grid>
 </UserControl>

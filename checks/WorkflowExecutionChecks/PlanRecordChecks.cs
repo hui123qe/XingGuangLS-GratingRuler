@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -65,9 +66,17 @@ internal static partial class Program
             view.Measure(new Size(980, 550));
             view.Arrange(new Rect(0, 0, 980, 550));
             view.UpdateLayout();
-            await Execute(reopened, reopened.RestoreCommand);
+            var open = FindControl<Button>(view, button => button.Content as string == "加载")
+                ?? throw new Exception("缺少加载按钮");
+            Check(open.IsEnabled && FindControl<DataGrid>(view) is null, "主界面不再包含记录表格");
+            var dialog = await OpenRecordsAsync(reopened);
             view.UpdateLayout();
-            var recordsView = FindControl<TestPlanRecordsView>(view) ?? throw new Exception("未加载配置列表");
+            var recordsView = (FrameworkElement)dialog.Content;
+            recordsView.Measure(new Size(920, 490));
+            recordsView.Arrange(new Rect(0, 0, 920, 490));
+            recordsView.UpdateLayout();
+            Check(!open.IsEnabled && open.ActualWidth > 0 && ((TextBox)view.FindName("PlanNameInput")).ActualWidth > 0,
+                "记录弹窗打开时计划编辑区保留，不重复打开弹窗");
             var table = FindControl<DataGrid>(recordsView) ?? throw new Exception("缺少配置表格");
             Check(recordsView.Visibility == Visibility.Visible && table.Items.Count == 3 &&
                 reopened.VisibleRecords.Select(record => record.Batch).SequenceEqual(["B01", "A02", "A01"]),
@@ -75,13 +84,31 @@ internal static partial class Program
             table.SelectedItem = reopened.VisibleRecords[2];
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Check(reopened.SelectedRecord?.Batch == "A01" && reopened.PlanName == "尚未保存的计划" &&
-                FindButton(view, reopened.LoadRecordCommand).IsEnabled, "只选中记录不替换当前编辑内容");
-            RenderRecords(view);
+                FindButton(recordsView, reopened.LoadRecordCommand).IsEnabled, "只选中记录不替换当前编辑内容");
+            RenderRecords(recordsView);
             reopened.CancelLoadCommand.Execute(null);
-            Check(!reopened.IsBrowsingPlans && reopened.DeviceId == "current" && reopened.Steps[0].TaskId == "T03",
-                "取消加载保留编辑中的计划");
+            Check(!Application.Current.Windows.Cast<Window>().Contains(dialog) && !reopened.IsBrowsingPlans &&
+                reopened.DeviceId == "current" && reopened.Steps[0].TaskId == "T03", "取消加载关闭弹窗并保留原计划");
 
-            await Execute(reopened, reopened.RestoreCommand);
+            dialog = await OpenRecordsAsync(reopened);
+            reopened.RecordSearch = "A01";
+            dialog.Close();
+            Check(reopened.CanEdit && open.IsEnabled && reopened.RecordSearch == "" && reopened.DeviceId == "current",
+                "标题栏关闭恢复主页面编辑和再次加载能力");
+
+            dialog = await OpenRecordsAsync(reopened);
+            reopened.SelectedRecord = reopened.VisibleRecords[0];
+            void CloseDuringLoad(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName == nameof(reopened.IsBusy) && reopened.IsBusy) dialog.Close();
+            }
+            reopened.PropertyChanged += CloseDuringLoad;
+            await Execute(reopened, reopened.LoadRecordCommand);
+            reopened.PropertyChanged -= CloseDuringLoad;
+            Check(reopened.CanEdit && reopened.DeviceId == "current" && reopened.PlanName == "尚未保存的计划",
+                "加载期间关闭弹窗，异步读取完成后不覆盖当前计划");
+
+            dialog = await OpenRecordsAsync(reopened);
             reopened.RecordSearch = "ls-001";
             Check(reopened.VisibleRecords.Count == 2, "按设备编号筛选同名记录");
             reopened.SelectedRecord = reopened.VisibleRecords[0];
@@ -90,7 +117,8 @@ internal static partial class Program
                 && !reopened.LoadRecordCommand.CanExecute(null), "筛选后不得加载隐藏的记录");
             reopened.SelectedRecord = reopened.VisibleRecords.Single();
             await Execute(reopened, reopened.LoadRecordCommand);
-            Check(!reopened.IsBrowsingPlans && !reopened.IsLocked && reopened.Batch == "A01" &&
+            Check(!Application.Current.Windows.Cast<Window>().Contains(dialog) &&
+                !reopened.IsBrowsingPlans && !reopened.IsLocked && reopened.Batch == "A01" &&
                 reopened.DeviceId == "LS-001" && reopened.PlanName == "往返精度 / X 轴" && reopened.Steps.Count == 2 &&
                 reopened.Steps[0].Fields["end"] == "10" && reopened.Steps[0].Reference == "基准尺" &&
                 reopened.Steps[1].Reference == "激光干涉仪" && !reopened.Steps[1].Enabled,
@@ -108,7 +136,7 @@ internal static partial class Program
                 workbench.Steps[0].Name == "动态往返" && workbench.SelectedResult == workbench.Steps[1],
                 "从锁定计划加载同名的另一条记录，恢复该次保存的值");
 
-            await Execute(reopened, reopened.RestoreCommand);
+            dialog = await OpenRecordsAsync(reopened);
             var damaged = reopened.VisibleRecords.Single(record => record.Batch == "A01");
             reopened.SelectedRecord = damaged;
             string damagedPath = Path.Combine(folder.FullName, damaged.FileName);
@@ -116,7 +144,8 @@ internal static partial class Program
             document["Plan"]!["Items"]![0]!["Fields"]!["end"] = "invalid";
             await File.WriteAllTextAsync(damagedPath, document.ToJsonString());
             await Execute(reopened, reopened.LoadRecordCommand);
-            Check(reopened.IsBrowsingPlans && reopened.RecordMessage.Contains("加载失败") &&
+            Check(Application.Current.Windows.Cast<Window>().Contains(dialog) &&
+                reopened.IsBrowsingPlans && reopened.RecordMessage.Contains("加载失败") &&
                 reopened.Batch == "A02" && workbench.Steps[0].Name == "动态往返", "无效参数不改变编辑器或工作台");
             await File.WriteAllTextAsync(damagedPath, "{");
             await Execute(reopened, reopened.LoadRecordCommand);
@@ -129,12 +158,22 @@ internal static partial class Program
             File.Delete(Path.Combine(folder.FullName, reopened.SelectedRecord.FileName));
             await Execute(reopened, reopened.LoadRecordCommand);
             Check(reopened.RecordMessage.Contains("不存在") && reopened.Batch == "A02", "所选文件丢失时保留当前计划");
+            dialog.Close();
         }
         finally
         {
             if (workbench is not null) await workbench.ShutdownAsync();
             foreach (var file in folder.EnumerateFiles()) file.Delete();
             folder.Delete();
+        }
+
+        static async Task<TestPlanRecordsWindow> OpenRecordsAsync(TestPlanEditor editor)
+        {
+            var dialog = new TestPlanRecordsWindow(editor);
+            // 初始化窗口句柄以走和正式弹窗相同的读取路径，不在桌面显示窗口。
+            new WindowInteropHelper(dialog).EnsureHandle();
+            await UntilAsync(() => editor.IsBrowsingPlans && !editor.IsBusy);
+            return dialog;
         }
 
         static async Task Execute(TestPlanEditor editor, RelayCommand command)

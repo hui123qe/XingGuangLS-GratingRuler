@@ -12,7 +12,7 @@ using GratingRuler.Views.Pages;
 
 internal static partial class Program
 {
-    // 独立 STA 仅加载资源和工作台控件，不执行 App.OnStartup，不创建窗口。
+    // 独立 STA 加载控件和弹窗，不执行 App.OnStartup，不显示窗口。
     private static Task WorkbenchChecks()
     {
         var finished = Signal();
@@ -24,7 +24,7 @@ internal static partial class Program
             {
                 try
                 {
-                    var app = new Application();
+                    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                     foreach (string file in new[] { "Colors", "ControlStyles" })
                         app.Resources.MergedDictionaries.Add(new ResourceDictionary
                         {

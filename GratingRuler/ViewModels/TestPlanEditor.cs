@@ -27,11 +27,11 @@ public sealed partial class TestPlanEditor : ObservableObject
     public TestPlanEditor(TestPlanStore store)
     {
         _store = store;
-        SaveCommand = new(async _ => await SaveAsync(), _ => !IsBusy && !ExecutionActive && !IsBrowsingPlans);
+        SaveCommand = new(async _ => await SaveAsync(), _ => CanManageRecords);
         RestoreCommand = new(async _ => await ShowRecordsAsync(), _ => !IsBusy && !ExecutionActive);
         LoadRecordCommand = new(async _ => await LoadRecordAsync(), _ => IsBrowsingPlans && !IsBusy
             && !ExecutionActive && SelectedRecord is not null);
-        CancelLoadCommand = new(_ => CloseRecords(), _ => IsBrowsingPlans && !IsBusy);
+        CancelLoadCommand = new(_ => CloseRecords(), _ => IsBrowsingPlans);
         LockCommand = new(_ => Lock(), _ => CanEdit);
         UnlockCommand = new(_ => { IsLocked = false; Feedback = "测试计划已解除锁定，可继续修改；原有内容已保留。"; }, _ => IsLocked && !IsBusy && !ExecutionActive);
         AddStepCommand = new(_ => StoreStep(false), _ => CanEdit);
@@ -135,7 +135,8 @@ public sealed partial class TestPlanEditor : ObservableObject
         internal set { if (Set(ref _executionActive, value)) UpdateCommands(); }
     }
     public bool CanEditPlanType => CanEdit && Steps.Count == 0;
-    public bool CanEdit => !IsLocked && !IsBusy && !ExecutionActive && !IsBrowsingPlans;
+    public bool CanManageRecords => !IsBusy && !ExecutionActive && !IsBrowsingPlans;
+    public bool CanEdit => !IsLocked && CanManageRecords;
     public string LockText => IsLocked ? "已锁定" : "";
     public string DeviceText => string.IsNullOrWhiteSpace(DeviceId) ? "未填写" : DeviceId;
     public string BatchText => string.IsNullOrWhiteSpace(Batch) ? "未填写" : Batch;
@@ -394,6 +395,7 @@ public sealed partial class TestPlanEditor : ObservableObject
 
     private void UpdateCommands()
     {
+        OnPropertyChanged(nameof(CanManageRecords));
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(CanEditPlanType));
         SaveCommand.RaiseCanExecuteChanged();
