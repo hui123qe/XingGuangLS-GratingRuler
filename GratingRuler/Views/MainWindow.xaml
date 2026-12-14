@@ -38,9 +38,10 @@
                     Height="44"
                     VerticalAlignment="Center"
                     Style="{StaticResource StopButtonStyle}"
-                    Content="软件急停"
+                    Content="急停"
                     Command="{Binding EmergencyStopCommand}"
-                    AutomationProperties.Name="软件急停" />
+                    ToolTip="中止当前操作并锁存故障，停稳后需人工复位。软件急停不能替代硬件急停回路。"
+                    AutomationProperties.Name="急停" />
             </Grid>
         </Border>
 
@@ -76,7 +77,7 @@
                             </Setter.Value>
                         </Setter>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding SelectedPage}" Value="参数设置">
+                            <DataTrigger Binding="{Binding SelectedPage}" Value="测试计划">
                                 <Setter Property="ContentTemplate">
                                     <Setter.Value>
                                         <DataTemplate><pages:ParametersView DataContext="{Binding Parameters}" /></DataTemplate>

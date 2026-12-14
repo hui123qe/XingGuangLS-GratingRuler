@@ -1,0 +1,114 @@
+using EncoderDaq;
+using GratingRuler.Devices;
+
+namespace GratingRuler.Execution;
+
+// 卡只观察平台的运动轨迹。每次布防从本段起始位置和相对时间零开始。
+internal sealed class SimulatedEncoderAcquisition(MockMotionSource motion, MockAcquisitionCard card,
+    AcquireAction action, Action<string> report)
+{
+    private const int BatchSize = 1024;
+    private readonly MeasurementCapture _capture = action.Capture;
+    private readonly double _velocity = action.Profile.Velocity;
+
+    public async Task ExecuteAsync(CancellationToken token)
+    {
+        AcquisitionConfig config = _capture.Config;
+        if (config.Mode == TriggerMode.Time)
+        {
+            report("定时采样");
+            await CollectAsync(config, () => HoldAsync(config, token), token);
+        }
+        else
+        {
+            await ScanAsync(config, "去程", token);
+            var reverse = config with
+            {
+                StartMm = config.EndMm,
+                EndMm = config.StartMm,
+                Direction = config.Direction == ScanDirection.Forward ? ScanDirection.Reverse : ScanDirection.Forward
+            };
+            await ScanAsync(reverse, "回程", token);
+            report("返回起点");
+            await motion.MoveToAsync(config.StartMm, _velocity, token);
+        }
+        _capture.Finish();
+    }
+
+    private async Task ScanAsync(AcquisitionConfig leg, string direction, CancellationToken token)
+    {
+        int sign = (int)leg.Direction;
+        double margin = Math.Min(leg.StepMm / 2, 0.1);
+        double from = (leg.StartMm - sign * margin) / MockAcquisitionCard.DutScale;
+        double to = (leg.EndMm + sign * margin) / MockAcquisitionCard.DutScale;
+        await motion.MoveToAsync(from, _velocity, token);
+        report($"第 {_capture.Cycle} 次往返 · {direction} PEG 采集");
+        long lastNs = 0;
+        double lastMm = from;
+        await CollectAsync(leg, () => motion.MoveToAsync(to, _velocity, token, SampleSegment), token);
+
+        void SampleSegment(long elapsedNs, double positionMm)
+        {
+            // 一段运动可能跨越大量 PEG 点。仅在采集卡内部细分读批，批次不控制平台位置。
+            double intervals = Math.Abs(positionMm - lastMm) * MockAcquisitionCard.DutScale / leg.StepMm;
+            long batches = Math.Max(1, checked((long)Math.Ceiling(intervals / BatchSize)));
+            long startNs = lastNs;
+            for (long i = 1; i <= batches && card.State == DaqState.Running; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                double ratio = (double)i / batches;
+                lastNs = Math.Max(lastNs + 1, startNs + (long)Math.Round((elapsedNs - startNs) * ratio));
+                card.AdvanceTo(lastNs, i == batches ? positionMm : lastMm + (positionMm - lastMm) * ratio);
+                Drain();
+            }
+            lastMm = positionMm;
+        }
+    }
+
+    private async Task HoldAsync(AcquisitionConfig config, CancellationToken token)
+    {
+        for (long sampled = 0; sampled < config.SampleCount && card.State == DaqState.Running; sampled += BatchSize)
+        {
+            token.ThrowIfCancellationRequested();
+            long end = Math.Min(sampled + BatchSize, config.SampleCount);
+            long elapsedNs = checked((long)Math.Ceiling(end * 1e9 / config.SampleHz));
+            card.AdvanceTo(elapsedNs, motion.PositionMm);
+            Drain();
+        }
+        int displayMs = (int)Math.Min(250, config.SampleCount * 1000 / config.SampleHz);
+        if (displayMs > 0) await Task.Delay(displayMs, token).ConfigureAwait(false);
+    }
+
+    private async Task CollectAsync(AcquisitionConfig config, Func<Task> advance, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        long before = _capture.FrameCount;
+        card.Open();
+        try
+        {
+            card.AdvanceTo(0, motion.PositionMm);
+            card.Configure(config);
+            card.Arm();
+            card.Start();
+            await advance().ConfigureAwait(false);
+            if (card.State == DaqState.Fault) throw new InvalidOperationException(card.LastError);
+            if (card.State != DaqState.Completed) throw new InvalidOperationException("行程结束时采集尚未完成。");
+        }
+        finally
+        {
+            card.Stop();
+            Drain();
+            card.Close();
+        }
+        long actual = _capture.FrameCount - before;
+        long expected = config.ExpectedCount();
+        if (actual != expected)
+            throw new InvalidOperationException($"采集帧数不符，应为 {expected}，实际 {actual}。");
+    }
+
+    private void Drain()
+    {
+        while (card.PendingCount > 0)
+            _capture.AddBatch(card.ReadBatch(BatchSize));
+    }
+}

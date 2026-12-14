@@ -20,7 +20,7 @@ public partial class ParametersView : UserControl
 
     private void OpenEditor(bool edit)
     {
-        if (DataContext is not ParametersViewModel model || !model.CanEdit || (edit && model.SelectedStep is null)) return;
+        if (DataContext is not TestPlanEditor model || !model.CanEdit || (edit && model.SelectedStep is null)) return;
         new StepConfigurationWindow(model, edit) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 }

@@ -18,11 +18,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public MainViewModel()
     {
+        Execution = new(Parameters);
+        Execution.PropertyChanged += ExecutionChanged;
+        OperationFeedback = Execution.Feedback;
         Parameters.PropertyChanged += ParametersChanged;
-        OpenParametersCommand = new(_ => SelectedPage = "参数设置");
-        // 未接入设备服务时，运动命令不可用；不能用界面状态模拟硬件反馈。
-        UnavailableDeviceCommand = new(_ => OperationFeedback = "设备服务未接入，操作未执行。", _ => false);
-        EmergencyStopCommand = new(_ => OperationFeedback = "软件急停未发送：设备服务未接入。请使用设备硬件急停。" );
+        OpenParametersCommand = new(_ => SelectedPage = "测试计划");
+        // 测量、报警等尚未接入的入口保持不可用。
+        UnavailableDeviceCommand = new(_ => OperationFeedback = "对应服务未接入，操作未执行。", _ => false);
+        EmergencyStopCommand = Execution.FastStopCommand;
         QueryRecordsCommand = new(_ =>
         {
             RecordFeedback = FromDate.HasValue && ToDate.HasValue && FromDate > ToDate
@@ -42,8 +45,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _clock.Start();
     }
 
-    public string[] Pages { get; } = ["测试工作台", "参数设置", "维护界面", "运行记录", "报警记录"];
-    public ParametersViewModel Parameters { get; } = new();
+    public string[] Pages { get; } = ["测试工作台", "测试计划", "维护界面", "运行记录", "报警记录"];
+    public TestPlanEditor Parameters { get; } = new();
+    public ExecutionViewModel Execution { get; }
     public ObservableCollection<PointRecord> Points { get; } = [];
     public ObservableCollection<TriggerRecord> TriggerEvents { get; } = [];
     public ObservableCollection<SampleRecord> Samples { get; } = [];
@@ -102,9 +106,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand ClearRecordFilterCommand { get; }
 
     private void UpdateClock(object? sender, EventArgs e) => ClockText = DateTime.Now.ToString("yyyy-MM-dd  HH:mm:ss");
+    private void ExecutionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ExecutionViewModel.Feedback)) OperationFeedback = Execution.Feedback;
+    }
+    public Task ShutdownAsync() => Execution.ShutdownAsync();
+    public Task InitializeAsync() => Execution.InitializeAsync();
     private void ParametersChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(ParametersViewModel.SelectedTask) or nameof(ParametersViewModel.DutType))) return;
+        if (e.PropertyName is not (nameof(TestPlanEditor.SelectedTask) or nameof(TestPlanEditor.DutType))) return;
         OnPropertyChanged(nameof(RecordTitle));
         OnPropertyChanged(nameof(PrimaryReadingLabel));
         OnPropertyChanged(nameof(SecondaryReadingLabel));
@@ -114,6 +124,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
     public void Dispose()
     {
+        Execution.PropertyChanged -= ExecutionChanged;
         Parameters.PropertyChanged -= ParametersChanged;
         _clock.Stop();
         _clock.Tick -= UpdateClock;

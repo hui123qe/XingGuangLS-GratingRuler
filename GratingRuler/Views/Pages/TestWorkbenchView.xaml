@@ -1,7 +1,16 @@
 <UserControl
     x:Class="GratingRuler.Views.Pages.TestWorkbenchView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:GratingRuler.Views.Controls">
+
+    <UserControl.Resources>
+        <Style x:Key="StepCellText" TargetType="TextBlock">
+            <Setter Property="Margin" Value="6,4" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Resources>
 
     <Grid Margin="18,14">
         <Grid.RowDefinitions>
@@ -18,7 +27,7 @@
                 Margin="20,0,0,14"
                 HorizontalAlignment="Right"
                 Style="{StaticResource SecondaryTextStyle}"
-                Text="空闲" />
+                Text="{Binding Execution.State}" />
         </DockPanel>
         <Border
             Grid.Row="1"
@@ -33,7 +42,11 @@
                     <TextBlock
                         Margin="0,0,0,8"
                         FontWeight="SemiBold"
-                        Text="{Binding Parameters.SelectedTask.DisplayName}" />
+                        Text="{Binding Parameters.PlanName, StringFormat=当前测试计划：{0}}" />
+                    <TextBlock
+                        Margin="0,0,0,8"
+                        FontWeight="SemiBold"
+                        Text="{Binding Execution.ActiveStep, StringFormat=当前步骤：{0}}" />
                     <WrapPanel>
                         <TextBlock Margin="0,0,20,0" Text="{Binding Parameters.DutType}" />
                         <TextBlock Margin="0,0,20,0" Text="{Binding Parameters.Bench}" />
@@ -50,7 +63,7 @@
                     Grid.Column="1"
                     Margin="12,0,0,0"
                     VerticalAlignment="Center"
-                    Content="设置参数"
+                    Content="编辑流程"
                     Command="{Binding OpenParametersCommand}" />
             </Grid>
         </Border>
@@ -67,29 +80,20 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <Border Margin="0,0,0,10" Style="{StaticResource PanelStyle}">
-                    <UniformGrid Rows="1">
+                    <UniformGrid Rows="1" Columns="2">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="直线电机 X 轴位置 / mm" />
+                            <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="X 轴位置 / mm" />
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="22"
-                                Text="--" />
+                                Text="{Binding Execution.XPosition}" />
                         </StackPanel>
                         <StackPanel>
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Parameters.HasYAxis}" Value="False">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-                            <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="直线电机 Y 轴位置 / mm" />
+                            <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="Y 轴位置 / mm" />
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="22"
-                                Text="--" />
+                                Text="{Binding Execution.YPosition}" />
                         </StackPanel>
                     </UniformGrid>
                 </Border>
@@ -98,61 +102,116 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="测量曲线" />
-                        <Border
-                            Grid.Row="1"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            BorderThickness="1">
-                            <Border.Background>
-                                <DrawingBrush
-                                    TileMode="Tile"
-                                    Viewport="0,0,60,40"
-                                    ViewportUnits="Absolute">
-                                    <DrawingBrush.Drawing>
-                                        <DrawingGroup>
-                                            <GeometryDrawing Brush="White" Geometry="M0,0 H60 V40 H0 Z" />
-                                            <GeometryDrawing Geometry="M0,0 H60 V40">
-                                                <GeometryDrawing.Pen>
-                                                    <Pen Brush="#E6E6E6" Thickness="1" />
-                                                </GeometryDrawing.Pen>
-                                            </GeometryDrawing>
-                                        </DrawingGroup>
-                                    </DrawingBrush.Drawing>
-                                </DrawingBrush>
-                            </Border.Background>
-                            <TextBlock
-                                HorizontalAlignment="Center"
-                                Style="{StaticResource SecondaryTextStyle}"
-                                Text="暂无数据" />
-                        </Border>
                         <TextBlock
-                            Grid.Row="2"
-                            Margin="0,6,0,0"
-                            Style="{StaticResource SecondaryTextStyle}"
-                            Text="{Binding CurveCaption}" />
+                            Margin="0,0,0,4"
+                            Style="{StaticResource SectionTitleStyle}"
+                            TextTrimming="CharacterEllipsis">
+                            <Run Text="测量曲线" />
+                            <Run
+                                FontSize="13"
+                                FontWeight="Normal"
+                                Foreground="{StaticResource SecondaryBrush}"
+                                Text="{Binding Execution.SelectedResult.Name, Mode=OneWay}" />
+                            <Run
+                                FontSize="13"
+                                FontWeight="Normal"
+                                Foreground="{StaticResource SecondaryBrush}"
+                                Text="{Binding Execution.SelectedResult.Reference, Mode=OneWay, StringFormat=' · {0}'}" />
+                        </TextBlock>
+                        <controls:MeasurementChart
+                            Grid.Row="1"
+                            Plot="{Binding Execution.SelectedResult.Plot}"
+                            AutomationProperties.Name="基准位移与光栅尺偏差曲线" />
                     </Grid>
                 </Border>
             </Grid>
+            <!-- 提示只覆盖读数区，停止和复位按钮仍可直接操作。 -->
+            <Border
+                x:Name="OperationNoticePanel"
+                Margin="12,6,22,0"
+                MaxWidth="420"
+                Padding="16,12"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Background="#FFFBF1"
+                BorderBrush="#D39A32"
+                BorderThickness="1"
+                CornerRadius="4">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Execution.Notice, FallbackValue={x:Null}}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.16" />
+                </Border.Effect>
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Margin="18,0,0,0"
+                        MinWidth="68"
+                        VerticalAlignment="Center"
+                        Content="知道了"
+                        Command="{Binding Execution.DismissNoticeCommand}" />
+                    <StackPanel>
+                        <TextBlock
+                            Margin="0,0,0,4"
+                            FontWeight="SemiBold"
+                            Foreground="#80500B"
+                            Text="{Binding Execution.Notice.Title}" />
+                        <TextBlock
+                            Text="{Binding Execution.Notice.Reason}"
+                            TextWrapping="Wrap"
+                            AutomationProperties.LiveSetting="Assertive" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
             <Border Grid.Column="1" Style="{StaticResource PanelStyle}">
-                <StackPanel VerticalAlignment="Bottom">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
                     <Button
                         Margin="0,0,0,10"
                         MinWidth="0"
                         Style="{StaticResource StartButtonStyle}"
-                        Content="启动测试"
-                        Command="{Binding UnavailableDeviceCommand}" />
+                        Content="{Binding Execution.StartText}"
+                        Command="{Binding Execution.StartCommand}" />
                     <Button
                         MinWidth="0"
                         Style="{StaticResource StopButtonStyle}"
-                        Content="停止测试"
-                        Command="{Binding UnavailableDeviceCommand}" />
+                        Content="停止测试计划"
+                        Command="{Binding Execution.StopCommand}" />
+                    <Button Margin="0,10,0,0" MinWidth="0" Content="整机复位"
+                            Command="{Binding Execution.ResetCommand}" />
                 </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
 
-        <!-- 03 结果记录区域暂时留白，保留布局空间。 -->
+        <!-- 每个测试项的执行说明。 -->
+        <TabControl Grid.Row="3">
+            <TabItem Header="步骤执行">
+                <DataGrid
+                    MinRowHeight="32"
+                    RowHeight="NaN"
+                    ItemsSource="{Binding Execution.Steps}"
+                    SelectedItem="{Binding Execution.SelectedResult, Mode=TwoWay}"
+                    SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="步骤" Binding="{Binding Name}" Width="120"
+                                            ElementStyle="{StaticResource StepCellText}" />
+                        <DataGridTextColumn Header="任务" Binding="{Binding Task}" Width="220"
+                                            ElementStyle="{StaticResource StepCellText}" />
+                        <DataGridTextColumn Header="说明" Binding="{Binding Detail}" Width="*"
+                                            ElementStyle="{StaticResource StepCellText}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+        </TabControl>
     </Grid>
 </UserControl>
 
